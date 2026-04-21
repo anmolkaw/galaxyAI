@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkflowRunScope {
+  FULL
+  SELECTED
+  SINGLE
+}
+
+enum WorkflowRunStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+  PARTIAL
+}
+
+enum NodeRunStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+  SKIPPED
+}
+
+model User {
+  id          String        @id @default(cuid())
+  clerkUserId String        @unique
+  email       String?       @db.VarChar(320)
+  workflows   Workflow[]
+  workflowRuns WorkflowRun[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model Workflow {
+  id          String            @id @default(cuid())
+  clerkUserId String
+  user        User              @relation(fields: [clerkUserId], references: [clerkUserId], onDelete: Cascade)
+  name        String            @db.VarChar(255)
+  nodesJson   Json
+  edgesJson   Json
+  runs        WorkflowRun[]
+  versions    WorkflowVersion[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([clerkUserId])
+  @@index([updatedAt(sort: Desc)])
+}
+
+model WorkflowVersion {
+  id         String   @id @default(cuid())
+  workflowId String
+  workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  version    Int
+  nodesJson  Json
+  edgesJson  Json
+  createdAt  DateTime @default(now())
+
+  @@unique([workflowId, version])
+  @@index([workflowId, createdAt(sort: Desc)])
+}
+
+model WorkflowRun {
+  id         String            @id @default(cuid())
+  workflowId String
+  workflow   Workflow          @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  clerkUserId String
+  user       User              @relation(fields: [clerkUserId], references: [clerkUserId], onDelete: Cascade)
+  scope      WorkflowRunScope
+  status     WorkflowRunStatus
+  startedAt  DateTime          @default(now())
+  finishedAt DateTime?
+  durationMs Int?
+  nodeRuns   NodeRun[]
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  @@index([workflowId, startedAt(sort: Desc)])
+  @@index([clerkUserId, startedAt(sort: Desc)])
+}
+
+model NodeRun {
+  id            String       @id @default(cuid())
+  workflowRunId String
+  workflowRun   WorkflowRun  @relation(fields: [workflowRunId], references: [id], onDelete: Cascade)
+  nodeId        String
+  nodeType      String
+  status        NodeRunStatus
+  inputsJson    Json?
+  outputJson    Json?
+  errorMessage  String?
+  startedAt     DateTime     @default(now())
+  finishedAt    DateTime?
+  durationMs    Int?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([workflowRunId, nodeId])
+  @@index([status])
+}
